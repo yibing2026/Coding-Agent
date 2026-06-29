@@ -61,8 +61,7 @@ flowchart LR
 .
 ├── docs/
 │   ├── architecture.md
-│   ├── source_reading_notes.md
-│   └── interview_guide.md
+│   └── source_reading_notes.md
 ├── examples/
 │   └── sample_trace.jsonl
 ├── src/
@@ -93,19 +92,17 @@ Next implementation steps:
 4. Add OpenHarness tool registration patch.
 5. Build coding-task evaluation cases.
 
-## Interview Summary
+## Project Scope
 
-One-liner:
+This repository is scoped as an engineering portfolio project:
 
-> I modified the OpenHarness-style coding-agent runtime and GPT Researcher-style multi-agent research workflow into a Research-Augmented Coding Agent. The coding agent can call a read-only research tool backed by private knowledge-base retrieval, web research, source verification, trace logging, and evaluation.
-
-Key points:
-
-- I do not claim OpenHarness or GPT Researcher as my original projects.
-- My work is in source-code analysis, integration design, business toolchain replacement, private KB retrieval, verification, trace, and eval.
-- The engineering value is turning research into a safe, observable, and measurable tool for coding agents.
+- source-code reading notes
+- integration design
+- research-tool interface
+- source verification skeleton
+- trace logging skeleton
+- evaluation plan
 
 ## License
 
 This repository is for learning and portfolio demonstration. Upstream project licenses should be respected when reusing code from OpenHarness or GPT Researcher.
-
