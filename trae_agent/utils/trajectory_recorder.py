@@ -137,6 +137,7 @@ class TrajectoryRecorder:
         tool_results: list[ToolResult] | None = None,
         reflection: str | None = None,
         error: str | None = None,
+        extra: dict[str, Any] | None = None,
     ) -> None:
         """Record an agent execution step.
 
@@ -149,6 +150,7 @@ class TrajectoryRecorder:
             tool_results: Results from tool execution
             reflection: Agent reflection on the step
             error: Error message if step failed
+            extra: Structured metadata generated during the step
         """
         step_data = {
             "step_number": step_number,
@@ -183,6 +185,7 @@ class TrajectoryRecorder:
             else None,
             "reflection": reflection,
             "error": error,
+            "extra": extra,
         }
 
         self.trajectory_data["agent_steps"].append(step_data)

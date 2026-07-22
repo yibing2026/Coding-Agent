@@ -10,6 +10,7 @@ from typing import Union
 
 from trae_agent.agent.agent_basics import AgentExecution, AgentState, AgentStep, AgentStepState
 from trae_agent.agent.docker_manager import DockerManager
+from trae_agent.agent.recovery_policy import RecoveryDecision, RecoveryPolicy
 from trae_agent.tools import tools_registry
 from trae_agent.tools.base import Tool, ToolCall, ToolExecutor, ToolResult
 from trae_agent.tools.ckg.ckg_database import clear_older_ckg
@@ -77,6 +78,10 @@ class BaseAgent(ABC):
         # Trajectory recorder
         self._trajectory_recorder: TrajectoryRecorder | None = None
 
+        # Recovery policy is advisory; the LLM still chooses the actual next tool call.
+        self._recovery_policy = RecoveryPolicy()
+        self._recovery_history: list[RecoveryDecision] = []
+
         # CKG tool-specific: clear the older CKG databases
         clear_older_ckg()
 
@@ -94,6 +99,15 @@ class BaseAgent(ABC):
         self._trajectory_recorder = recorder
         # Also set it on the LLM client
         self._llm_client.set_trajectory_recorder(recorder)
+
+    @property
+    def recovery_policy(self) -> RecoveryPolicy:
+        """Get the policy used to turn tool failures into recovery hints."""
+        return self._recovery_policy
+
+    def set_recovery_policy(self, policy: RecoveryPolicy) -> None:
+        """Replace the recovery policy, which is useful for experiments and ablations."""
+        self._recovery_policy = policy
 
     @property
     def cli_console(self) -> CLIConsole | None:
@@ -154,6 +168,7 @@ class BaseAgent(ABC):
         start_time = time.time()
         execution = AgentExecution(task=self._task, steps=[])
         step: AgentStep | None = None
+        self._recovery_history = []
 
         try:
             messages = self._initial_messages
@@ -309,6 +324,7 @@ class BaseAgent(ABC):
                 tool_results=step.tool_results,
                 reflection=step.reflection,
                 error=step.error,
+                extra=step.extra,
             )
 
     async def _tool_call_handler(
@@ -334,19 +350,34 @@ class BaseAgent(ABC):
             tool_results = await self._tool_caller.sequential_tool_call(tool_calls)
         step.tool_results = tool_results
         self._update_cli_console(step)
+
+        # Classify failures after execution and inject only advisory guidance into the next turn.
+        recovery_decisions: list[RecoveryDecision] = []
+        for tool_result in tool_results:
+            decision = self._recovery_policy.decide(tool_result, self._recovery_history)
+            if decision is not None:
+                recovery_decisions.append(decision)
+                self._recovery_history.append(decision)
+        if recovery_decisions:
+            step.extra = {"recovery": [decision.as_dict() for decision in recovery_decisions]}
         for tool_result in tool_results:
             # Add tool result to conversation
             message = LLMMessage(role="user", tool_result=tool_result)
             messages.append(message)
 
+        reflection_parts: list[str] = []
         reflection = self.reflect_on_result(tool_results)
         if reflection:
+            reflection_parts.append(reflection)
+        reflection_parts.extend(decision.hint for decision in recovery_decisions)
+        combined_reflection = "\n\n".join(reflection_parts)
+        if combined_reflection:
             step.state = AgentStepState.REFLECTING
-            step.reflection = reflection
+            step.reflection = combined_reflection
 
             # Display reflection
             self._update_cli_console(step)
 
-            messages.append(LLMMessage(role="assistant", content=reflection))
+            messages.append(LLMMessage(role="assistant", content=combined_reflection))
 
         return messages
