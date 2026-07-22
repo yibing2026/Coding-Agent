@@ -1,108 +1,135 @@
-# Research-Augmented Coding Agent
+# Research-Augmented Trae Agent
 
-> A coding-agent modification project based on OpenHarness and GPT Researcher.
+> A source-backed coding agent built by integrating Trae Agent with a research-augmented tool layer.
 
-This repository documents and implements a research-augmented coding agent: a coding agent that can call a verified research workflow before editing code, especially for new APIs, version migrations, unfamiliar libraries, and business-specific engineering rules.
+This repository contains a real Trae Agent runtime and a `research_report` tool adapter. The runtime handles LLM calls, tool schemas, tool execution, MCP/Docker integration, trajectory recording, and SWE-bench-style evaluation. The research layer provides a structured contract for technical research, source verification, private knowledge-base retrieval, and coding-task evaluation.
 
-## Attribution
+## Project Positioning
 
-This is a secondary-development / modification project, not a from-scratch replacement for the upstream frameworks.
-
-- OpenHarness: https://github.com/HKUDS/OpenHarness
-- GPT Researcher: https://github.com/assafelovic/gpt-researcher
-
-OpenHarness is used as the coding-agent runtime reference: agent loop, tool registry, permissions, stream events, and traceable tool execution.
-
-GPT Researcher is used as the research workflow reference: query planning, retrieval, scraping, context compression, report generation, and multi-agent fact checking.
-
-My work focuses on integrating these ideas into a business-oriented Research Tool, private knowledge-base retrieval, source verification, trace logging, and evaluation.
-
-## Why This Project
-
-Coding agents often fail on tasks that require fresh or domain-specific knowledge:
-
-- new library APIs
-- breaking changes between versions
-- configuration details
-- undocumented business rules
-- error messages that need source-backed diagnosis
-
-The goal is to let a coding agent ask a research agent for verified, source-backed coding context before it edits files or runs tests.
-
-## Architecture
+This is a secondary-development project. Trae Agent remains the engineering runtime foundation, while the personal contribution is the research-augmented layer and its reliability/evaluation design.
 
 ```mermaid
-flowchart LR
-    U["User coding task"] --> OH["OpenHarness-style Runtime"]
-    OH --> QE["Agent Loop"]
-    QE --> TR["Tool Registry"]
-    TR --> RT["research_report tool"]
-    TR --> BT["business tools"]
-    RT --> GR["GPT Researcher-style Workflow"]
-    GR --> KB["Private Knowledge Base"]
-    GR --> WEB["Web Retrievers"]
-    GR --> MA["Multi-Agent Research"]
-    MA --> SV["Source Verification"]
-    SV --> QE
-    QE --> CODE["Edit / Test / Trace"]
+flowchart TD
+    U["User coding task"] --> R["Trae Agent Runtime"]
+    R --> L["LLM Client"]
+    R --> T["Tool Registry / Executor"]
+    T --> F["File / Bash / Test Tools"]
+    T --> Q["research_report"]
+    Q --> P["ResearchRequest"]
+    P --> K["Private KB / Web Retriever"]
+    K --> V["Source Verifier"]
+    V --> C["ResearchResult with citations"]
+    C --> R
+    R --> H["Trajectory / Patch / Evaluation"]
 ```
 
-## Planned Core Modules
+## What Was Integrated
 
-- `research_report` tool: a read-only tool exposed to the coding agent.
-- private knowledge-base retriever: retrieves internal docs, issues, API notes, and business rules.
-- source verifier: checks whether research claims are supported by retrieved sources.
-- trace logger: records model turns, tool calls, permission decisions, citations, failures, tests, cost, and latency.
-- eval harness: compares baseline coding agent vs research-augmented coding agent.
+- Trae Agent runtime under `trae_agent/`
+- Trae `Tool`, `ToolCall`, `ToolResult`, `ToolExecutor`, and JSON Schema generation
+- Sequential and parallel tool execution
+- Multiple LLM adapters, CLI, MCP, Docker, and trajectory recording
+- Trae evaluation entry points under `evaluation/`
+- `ResearchReportTool` as a native Trae `Tool`
+- Existing research data models and source-verification interface under `src/`
 
-## Repository Structure
+The adapter is registered in `trae_agent/tools/__init__.py` and added to the default software-engineering tool set. It is read-only and returns structured JSON to the normal Trae tool loop.
+
+## Runtime Flow
 
 ```text
-.
-├── docs/
-│   ├── architecture.md
-│   └── source_reading_notes.md
-├── examples/
-│   └── sample_trace.jsonl
-├── src/
-│   └── research_augmented_coding_agent/
-│       ├── __init__.py
-│       ├── models.py
-│       ├── research_tool.py
-│       ├── source_verifier.py
-│       └── trace.py
-└── tests/
-    └── test_source_verifier.py
+User task
+  -> TraeAgent.new_task()
+  -> BaseAgent.execute_task()
+  -> LLMClient.chat(messages, tools)
+  -> model tool call
+  -> schema validation and ToolExecutor
+  -> research_report / edit / bash / test
+  -> ToolResult and optional reflection
+  -> next model turn
+  -> task_done or max_steps
+  -> trajectory and patch output
 ```
 
-## Current Status
+Read-only research and repository inspection can be executed in parallel when independent. Code edits and tests remain sequential because they depend on the latest workspace state.
 
-This repository currently contains:
+## Research Tool Contract
 
-- architecture design
-- source-code reading notes for OpenHarness and GPT Researcher
-- interview-ready project explanation
-- initial Python skeleton for the Research Tool, source verification, and trace logging
+Input:
 
-Next implementation steps:
+```json
+{
+  "query": "Redis Python client v4 to v5 migration",
+  "domains": ["redis.io", "github.com"],
+  "use_private_kb": true,
+  "verify_sources": true,
+  "max_sources": 8
+}
+```
 
-1. Connect `ResearchReportTool` to a local GPT Researcher service or subprocess.
-2. Add private knowledge-base ingestion and vector retrieval.
-3. Implement structured claim-source verification.
-4. Add OpenHarness tool registration patch.
-5. Build coding-task evaluation cases.
+Output:
 
-## Project Scope
+```json
+{
+  "answer_summary": "...",
+  "implementation_notes": [],
+  "api_constraints": [],
+  "sources": [],
+  "verifications": [],
+  "unsupported_claims": [],
+  "recommended_next_actions": []
+}
+```
 
-This repository is scoped as an engineering portfolio project:
+The current research workflow returns a deterministic placeholder source so the integration and tool loop can be tested without network access. The next implementation step is to connect the workflow to a local GPT Researcher service or a private knowledge-base retriever.
 
-- source-code reading notes
-- integration design
-- research-tool interface
-- source verification skeleton
-- trace logging skeleton
-- evaluation plan
+## Quick Start
 
-## License
+Requires Python 3.12+ and `uv`.
 
-This repository is for learning and portfolio demonstration. Upstream project licenses should be respected when reusing code from OpenHarness or GPT Researcher.
+```bash
+uv sync --extra dev
+copy trae_config.yaml.example trae_config.yaml
+```
+
+Set a provider API key in `trae_config.yaml` or the corresponding environment variable, then run:
+
+```bash
+uv run trae-cli run "Inspect the repository and explain how to migrate the HTTP client" \
+  --working-dir "C:\\path\\to\\repo" \
+  --config-file trae_config.yaml \
+  --trajectory-file traces/demo.json
+```
+
+To enable the research tool explicitly, include `research_report` in the `agents.trae_agent.tools` list in the YAML configuration.
+
+## Testing
+
+```bash
+uv run pytest
+```
+
+The research-layer unit tests can also be run without an LLM provider:
+
+```bash
+uv run pytest tests/test_source_verifier.py tests/test_research_report_tool.py
+```
+
+## Evaluation Plan
+
+The intended experiment compares:
+
+- **Baseline:** Trae Agent without `research_report`
+- **Treatment:** Trae Agent with `research_report` and source verification
+
+Metrics include task success, test pass rate, patch success, citation coverage, unsupported-claim rate, tool calls, latency, token cost, and cache hit rate. SWE-bench evaluation requires Docker and the benchmark harness; no benchmark result is claimed until an experiment is actually run.
+
+## Attribution and License
+
+This repository incorporates Trae Agent source code. See `LICENSE-TRAE.md` for the upstream MIT license and attribution. The research-augmented layer is the code under `src/research_augmented_coding_agent/` and the adapter under `trae_agent/tools/research_report_tool.py`.
+
+Upstream references:
+
+- Trae Agent: https://github.com/bytedance/trae-agent
+- OpenHarness: https://github.com/HKUDS/OpenHarness
+- GPT Researcher: https://github.com/assafelovic/gpt-researcher

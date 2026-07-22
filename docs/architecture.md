@@ -1,12 +1,19 @@
 # Architecture
 
+## Merged Project Boundary
+
+The repository now uses Trae Agent as the coding-agent runtime and the
+research-augmented package as a domain-specific tool layer. The personal
+integration point is `trae_agent/tools/research_report_tool.py`.
+
 ## Design Goal
 
 Build a coding agent that can perform source-backed research before changing code.
 
 The system has two sides:
 
-- Coding execution side: OpenHarness-style runtime.
+- Coding execution side: Trae Agent runtime, with OpenHarness concepts kept as
+  architectural references.
 - Research side: GPT Researcher-style workflow.
 
 ## OpenHarness-Side Concepts
@@ -81,4 +88,3 @@ Metrics:
 - unsupported claims
 - latency
 - cost
-
